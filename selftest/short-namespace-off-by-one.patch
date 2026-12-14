@@ -1,0 +1,12 @@
+diff --git a/clang/lib/Format/NamespaceEndCommentsFixer.cpp b/clang/lib/Format/NamespaceEndCommentsFixer.cpp
+--- a/clang/lib/Format/NamespaceEndCommentsFixer.cpp
++++ b/clang/lib/Format/NamespaceEndCommentsFixer.cpp
+@@ -360,7 +360,7 @@ std::pair<tooling::Replacements, unsigned> NamespaceEndCommentsFixer::analyze(
+       unsigned LineCount = 0;
+       for (auto J = StartLineIndex + 1; J < I; ++J)
+         LineCount += AnnotatedLines[J]->size();
+-      if (LineCount > Style.ShortNamespaceLines) {
++      if (LineCount > Style.ShortNamespaceLines + 1) {
+         addEndComment(EndCommentPrevTok,
+                       std::string(Style.SpacesBeforeTrailingComments, ' ') +
+                           EndCommentText,

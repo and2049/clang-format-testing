@@ -1,0 +1,68 @@
+{
+  "projects": {
+    "llvm-project": {
+      "url": "https://github.com/llvm/llvm-project.git",
+      "commit": "55812af9cebb0995d501277464c04e7f5c7dd76e",
+      "sparse_checkout": ["clang/lib", "clang/include", "clang/unittests/Format", "llvm/lib/Support", "llvm/include/llvm/ADT"],
+      "max_files": 400
+    },
+    "abseil-cpp": {
+      "url": "https://github.com/abseil/abseil-cpp.git",
+      "commit": "5d5153b6610dd469c478641a1761d77452873424",
+      "max_files": 200
+    },
+    "fmt": {
+      "url": "https://github.com/fmtlib/fmt.git",
+      "commit": "0da31ba0160b5fc08a0bccb850a33e2542f4b46e",
+      "max_files": 100
+    },
+    "re2": {
+      "url": "https://github.com/google/re2.git",
+      "commit": "f8d59480c652c6ced3de7de5a54f43769c6feb1a",
+      "max_files": 100
+    },
+    "catch2": {
+      "url": "https://github.com/catchorg/Catch2.git",
+      "commit": "35d98071b9871d8be82c136e7e4f223be5261ffc",
+      "max_files": 150
+    },
+    "yaml-cpp": {
+      "url": "https://github.com/jbeder/yaml-cpp.git",
+      "commit": "eccc4b1075e26f92df7d43cb585988867e65fbb5",
+      "max_files": 100
+    },
+    "flatbuffers": {
+      "url": "https://github.com/google/flatbuffers.git",
+      "commit": "89d2520b01ba87053b4bf37a76bcc8b4f4c132a9",
+      "max_files": 150
+    },
+    "poco": {
+      "url": "https://github.com/pocoproject/poco.git",
+      "commit": "181205f80989dda670e96e8a8d2f2ee5c5c8a9dd",
+      "max_files": 200
+    },
+    "cppcheck": {
+      "url": "https://github.com/danmar/cppcheck.git",
+      "commit": "7da37885bf7f2de3abda942b86c5875452d2cd89",
+      "max_files": 150
+    },
+    "zstd": {
+      "url": "https://github.com/facebook/zstd.git",
+      "commit": "f14ad600ca594745401bca2be4d2ad07d5dbb85a",
+      "max_files": 100
+    },
+    "libuv": {
+      "url": "https://github.com/libuv/libuv.git",
+      "commit": "476e6b11be4ffbf289d65e4fe499240f45eef110",
+      "max_files": 100
+    },
+    "audio-io-core": {
+      "url": "https://github.com/and2049/audio-io-core.git",
+      "commit": "36d26af5afb10a4f8b090071794aacd6dcf1aac2"
+    },
+    "vespera": {
+      "url": "https://github.com/and2049/vespera.git",
+      "commit": "0fd6f6acf5dd3229a24a6a15cb4650841c7279e7"
+    }
+  }
+}
