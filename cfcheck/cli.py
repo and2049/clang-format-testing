@@ -4,8 +4,9 @@ import argparse
 import itertools
 import os
 import sys
+from pathlib import Path
 
-from . import build, corpus, ledger, reduce, report, styles
+from . import build, corpus, ledger, reduce, report, styles, summary
 from .check import Settings, run
 from .model import Outcome
 
@@ -89,6 +90,17 @@ def _ledger_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _summary_template(args: argparse.Namespace) -> int:
+    Path(args.output).write_text(summary.template(args.out_dir))
+    return 0
+
+
+def _summary_finish(args: argparse.Namespace) -> int:
+    checked = summary.finish(args.form, args.expected, args.out_dir, args.model)
+    print(f"agent summary {checked.state.value}" + (f": {checked.reason}" if checked.reason else ""))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cfcheck", description="Oracle-based regression checker for clang-format")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -147,6 +159,19 @@ def main(argv: list[str] | None = None) -> int:
     ledger_update.add_argument("--ledger", default="known-failures.yaml")
     ledger_update.add_argument("--revision", required=True, help="llvm-project commit of the baseline binary")
     ledger_update.set_defaults(handler=_ledger_update)
+
+    summary_parser = commands.add_parser("summary", help="prepare and check the optional agent-written summary")
+    summary_commands = summary_parser.add_subparsers(dest="summary_command", required=True)
+    summary_template = summary_commands.add_parser("template", help="write the form an agent fills in")
+    summary_template.add_argument("--out-dir", required=True, help="directory holding the report and the per-corpus findings")
+    summary_template.add_argument("--output", required=True)
+    summary_template.set_defaults(handler=_summary_template)
+    summary_finish = summary_commands.add_parser("finish", help="check a filled-in form and rewrite issue.md with it")
+    summary_finish.add_argument("--form", required=True, help="the form after the agent ran")
+    summary_finish.add_argument("--expected", required=True, help="the form as it was handed out")
+    summary_finish.add_argument("--out-dir", required=True)
+    summary_finish.add_argument("--model", required=True)
+    summary_finish.set_defaults(handler=_summary_finish)
 
     args = parser.parse_args(argv)
     return args.handler(args)

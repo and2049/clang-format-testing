@@ -22,6 +22,11 @@ on:
         required: true
         default: true
         type: boolean
+      ai_summary:
+        description: Add an agent-written summary above the report (needs the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret)
+        required: true
+        default: true
+        type: boolean
 
 permissions: {}
 
@@ -148,6 +153,7 @@ jobs:
           if [ -n "$PR_NUMBER" ]; then echo "llvm-project pull request $PR_NUMBER" > work/out/title.txt
           elif [ -n "$SELFTEST_PATCH" ]; then echo "self-test $SELFTEST_PATCH" > work/out/title.txt
           else echo "survey of main" > work/out/title.txt; fi
+          if [ -f work/llvm/change.patch ]; then cp work/llvm/change.patch work/out/change.patch; fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -155,10 +161,97 @@ jobs:
           path: work/out
           retention-days: 30
 
+  summarize:
+    name: Agent summary
+    needs: run
+    if: inputs.ai_summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      MODEL: claude-sonnet-5-5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - run: pip install -e .
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cfcheck-report
+          path: agent-work/out
+
+      - name: Prepare the form
+        id: form
+        run: |
+          if ! ls agent-work/out/*/findings.jsonl > /dev/null 2>&1; then
+            echo "nothing was checked, so there is nothing to summarise"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python -m cfcheck summary template --out-dir agent-work/out --output expected-summary.md
+          cp expected-summary.md agent-work/summary.md
+          cp agent/summary-instructions.md agent-work/summary-instructions.md
+          git clone --filter=blob:none --sparse --depth 1 https://github.com/llvm/llvm-project.git agent-work/llvm-project
+          git -C agent-work/llvm-project sparse-checkout set clang/lib/Format clang/unittests/Format clang/docs
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.form.outputs.ready == 'true'
+        with:
+          node-version: "22"
+
+      # The agent reads files that come from pull requests and third-party
+      # projects, so it gets no shell, no network tools and no GitHub token.
+      - name: Fill in the form
+        if: steps.form.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        working-directory: agent-work
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
+            echo "neither CLAUDE_CODE_OAUTH_TOKEN nor ANTHROPIC_API_KEY is set" >&2
+            exit 1
+          fi
+          npm install -g @anthropic-ai/claude-code@2.1.233
+          claude -p "Fill in summary.md in place. Follow summary-instructions.md." \
+            --allowedTools "Read,Edit,Grep,Glob" \
+            --disallowedTools "Bash,Write,WebFetch,WebSearch,Task" \
+            --model "$MODEL" \
+            --output-format stream-json \
+            --verbose > ../agent-log.jsonl
+
+      - name: Check the summary
+        if: steps.form.outputs.ready == 'true'
+        run: |
+          python -m cfcheck summary finish --form agent-work/summary.md --expected expected-summary.md \
+            --out-dir agent-work/out --model "$MODEL"
+          mkdir summary
+          cp agent-work/out/issue.md agent-work/summary.md summary/
+          if [ -f agent-log.jsonl ]; then cp agent-log.jsonl summary/; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.form.outputs.ready == 'true'
+        with:
+          name: cfcheck-summary
+          path: summary
+          retention-days: 30
+
   report:
     name: Post report
-    needs: run
-    if: inputs.open_issue
+    needs: [run, summarize]
+    if: always() && needs.run.result == 'success' && inputs.open_issue
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -169,6 +262,13 @@ jobs:
           name: cfcheck-report
           path: out
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.summarize.result == 'success'
+        continue-on-error: true
+        with:
+          name: cfcheck-summary
+          path: summary
+
       - name: Open or update the issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -177,6 +277,7 @@ jobs:
         run: |
           title="$(head -c 200 out/title.txt | tr -cd 'A-Za-z0-9 ._-')"
           [ -n "$title" ] || title="check run"
+          if [ -f summary/issue.md ]; then cp summary/issue.md out/issue.md; fi
           {
             cat out/issue.md
             echo
